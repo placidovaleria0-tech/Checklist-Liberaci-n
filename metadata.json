@@ -1,0 +1,6 @@
+{
+  "name": "Generador de Checklist - Ingredion",
+  "description": "Aplicación corporativa de Ingredion para automatizar la extracción, depuración, verificación histórica antiduplicidad y generación de checklists de liberación de calidad desde el Parte Diario de Producción.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

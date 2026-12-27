@@ -1,0 +1,167 @@
+{
+  "entities": {
+    "ChecklistRecord": {
+      "title": "ChecklistRecord",
+      "description": "Metadatos de un checklist diario de liberación de calidad generado desde el Parte Diario de Producción (historial compartido).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Identificador único del checklist.",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fileName": {
+          "type": "string",
+          "description": "Nombre del archivo Excel generado.",
+          "minLength": 10,
+          "maxLength": 64,
+          "pattern": "^CHECKLIST_\\d{2}-\\d{2}-\\d{4}\\.xlsx$"
+        },
+        "generationDate": {
+          "type": "string",
+          "description": "Fecha de generación en formato ISO YYYY-MM-DD.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "generationDateDisplay": {
+          "type": "string",
+          "description": "Fecha de generación visible DD/MM/AAAA.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{2}/\\d{2}/\\d{4}$"
+        },
+        "generationMonth": {
+          "type": "string",
+          "description": "Mes y año en formato YYYY-MM para filtrado rápido.",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^\\d{4}-\\d{2}$"
+        },
+        "productionDates": {
+          "type": "array",
+          "description": "Fechas de producción origen en formato ISO YYYY-MM-DD."
+        },
+        "productionDatesDisplay": {
+          "type": "string",
+          "description": "Resumen legible de las fechas de producción utilizadas.",
+          "minLength": 10,
+          "maxLength": 120
+        },
+        "productionSheets": {
+          "type": "array",
+          "description": "Hojas de producción utilizadas (por ejemplo 24, 25, 01A, 01B)."
+        },
+        "historicalSheetsChecked": {
+          "type": "array",
+          "description": "Hojas históricas consultadas para la verificación antiduplicidad."
+        },
+        "sourceFileName": {
+          "type": "string",
+          "description": "Nombre del archivo Parte Diario de Producción origen.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "totalProducts": {
+          "type": "integer",
+          "description": "Cantidad total de productos distintos con lotes válidos."
+        },
+        "totalLots": {
+          "type": "integer",
+          "description": "Cantidad total de lotes válidos en el checklist."
+        },
+        "excludedDuplicatesCount": {
+          "type": "integer",
+          "description": "Cantidad de lotes excluidos por verificación histórica de 5 días."
+        },
+        "intraProductConsolidatedCount": {
+          "type": "integer",
+          "description": "Cantidad de duplicados consolidados entre turnos del mismo producto."
+        },
+        "storagePath": {
+          "type": "string",
+          "description": "Ruta del archivo Excel en Firebase Storage.",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "storageSynced": {
+          "type": "boolean",
+          "description": "Indica si el archivo Excel binario fue almacenado en Firebase Storage."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca de tiempo del servidor al crear el registro."
+        }
+      },
+      "required": [
+        "id",
+        "fileName",
+        "generationDate",
+        "generationDateDisplay",
+        "generationMonth",
+        "productionDates",
+        "productionDatesDisplay",
+        "productionSheets",
+        "historicalSheetsChecked",
+        "sourceFileName",
+        "totalProducts",
+        "totalLots",
+        "excludedDuplicatesCount",
+        "intraProductConsolidatedCount",
+        "storagePath",
+        "storageSynced",
+        "createdAt"
+      ]
+    },
+    "ChecklistRowChunk": {
+      "title": "ChecklistRowChunk",
+      "description": "Bloque compacto de filas de un checklist para vista previa sincronizada y regeneración segura del Excel.",
+      "type": "object",
+      "properties": {
+        "checklistId": {
+          "type": "string",
+          "description": "ID del checklist padre.",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "chunkIndex": {
+          "type": "integer",
+          "description": "Índice secuencial del bloque (0, 1, 2...)."
+        },
+        "rows": {
+          "type": "array",
+          "description": "Arreglo acotado de filas (máximo 200 por documento)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca de tiempo del servidor al crear el bloque."
+        }
+      },
+      "required": [
+        "checklistId",
+        "chunkIndex",
+        "rows",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/checklists/{checklistId}": {
+      "schema": {
+        "$ref": "#/entities/ChecklistRecord"
+      },
+      "description": "Historial compartido de checklists generados accesible libremente mediante enlace."
+    },
+    "/checklists/{checklistId}/chunks/{chunkId}": {
+      "schema": {
+        "$ref": "#/entities/ChecklistRowChunk"
+      },
+      "description": "Subcolección de bloques de filas del checklist para vista previa inmediata y sincronización entre dispositivos."
+    }
+  }
+}

@@ -1,0 +1,165 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Hardened Global Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 4 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function parentChecklistExists(checklistId) {
+      return exists(/databases/$(database)/documents/checklists/$(checklistId));
+    }
+
+    function parentChecklistExistsAfter(checklistId) {
+      return existsAfter(/databases/$(database)/documents/checklists/$(checklistId));
+    }
+
+    // --- Validation Blueprints (Anti-Update-Gap) ---
+    function isValidChecklistRecord(data, checklistId) {
+      return data.keys().hasAll([
+          'id',
+          'fileName',
+          'generationDate',
+          'generationDateDisplay',
+          'generationMonth',
+          'productionDates',
+          'productionDatesDisplay',
+          'productionSheets',
+          'historicalSheetsChecked',
+          'sourceFileName',
+          'totalProducts',
+          'totalLots',
+          'excludedDuplicatesCount',
+          'intraProductConsolidatedCount',
+          'storagePath',
+          'storageSynced',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'fileName',
+          'generationDate',
+          'generationDateDisplay',
+          'generationMonth',
+          'productionDates',
+          'productionDatesDisplay',
+          'productionSheets',
+          'historicalSheetsChecked',
+          'sourceFileName',
+          'totalProducts',
+          'totalLots',
+          'excludedDuplicatesCount',
+          'intraProductConsolidatedCount',
+          'storagePath',
+          'storageSynced',
+          'createdAt'
+        ])
+        && data.id is string && data.id == checklistId && isValidId(data.id)
+        && data.fileName is string && data.fileName.size() >= 10 && data.fileName.size() <= 64
+        && data.fileName.matches('^CHECKLIST_\\d{2}-\\d{2}-\\d{4}\\.xlsx$')
+        && data.generationDate is string && data.generationDate.size() == 10
+        && data.generationDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.generationDateDisplay is string && data.generationDateDisplay.size() == 10
+        && data.generationDateDisplay.matches('^\\d{2}/\\d{2}/\\d{4}$')
+        && data.generationMonth is string && data.generationMonth.size() == 7
+        && data.generationMonth.matches('^\\d{4}-\\d{2}$')
+        && data.productionDates is list && data.productionDates.size() >= 1 && data.productionDates.size() <= 5
+        && data.productionDates[0] is string
+        && data.productionDatesDisplay is string && data.productionDatesDisplay.size() >= 10 && data.productionDatesDisplay.size() <= 120
+        && data.productionSheets is list && data.productionSheets.size() >= 1 && data.productionSheets.size() <= 5
+        && data.productionSheets[0] is string
+        && data.historicalSheetsChecked is list && data.historicalSheetsChecked.size() >= 1 && data.historicalSheetsChecked.size() <= 15
+        && data.historicalSheetsChecked[0] is string
+        && data.sourceFileName is string && data.sourceFileName.size() >= 1 && data.sourceFileName.size() <= 200
+        && data.totalProducts is int && data.totalProducts >= 0 && data.totalProducts <= 100000
+        && data.totalLots is int && data.totalLots >= 0 && data.totalLots <= 100000
+        && data.excludedDuplicatesCount is int && data.excludedDuplicatesCount >= 0 && data.excludedDuplicatesCount <= 100000
+        && data.intraProductConsolidatedCount is int && data.intraProductConsolidatedCount >= 0 && data.intraProductConsolidatedCount <= 100000
+        && data.storagePath is string && data.storagePath.size() <= 300
+        && data.storageSynced is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidChecklistChunk(data, checklistId) {
+      return data.keys().hasAll([
+          'checklistId',
+          'chunkIndex',
+          'rows',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'checklistId',
+          'chunkIndex',
+          'rows',
+          'createdAt'
+        ])
+        && data.checklistId is string && data.checklistId == checklistId && isValidId(data.checklistId)
+        && data.chunkIndex is int && data.chunkIndex >= 0 && data.chunkIndex <= 500
+        && data.rows is list && data.rows.size() >= 1 && data.rows.size() <= 200
+        && data.rows[0] is map
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection: checklists (open shared team history requested by user, strict schema validation) ---
+    match /checklists/{checklistId} {
+      allow get: if isValidId(checklistId);
+
+      // Shared workspace: allows listing without sign-in filter (user explicitly requested open link access)
+      allow list: if true;
+
+      allow create: if isValidId(checklistId)
+        && isValidChecklistRecord(incoming(), checklistId)
+        && incoming().createdAt == request.time;
+
+      allow update: if isValidId(checklistId)
+        && isValidChecklistRecord(incoming(), checklistId)
+        && incoming().id == existing().id
+        && incoming().fileName == existing().fileName
+        && incoming().generationDate == existing().generationDate
+        && incoming().createdAt == existing().createdAt
+        && (
+          // Action: Update Storage sync status after binary Excel upload
+          incoming().diff(existing()).affectedKeys().hasOnly(['storageSynced', 'storagePath'])
+        );
+
+      allow delete: if isValidId(checklistId);
+
+      // --- Subcollection: chunks (row blocks for cross-device preview) ---
+      match /chunks/{chunkId} {
+        allow get: if isValidId(checklistId)
+          && isValidId(chunkId)
+          && parentChecklistExists(checklistId);
+
+        allow list: if isValidId(checklistId)
+          && resource.data.checklistId == checklistId
+          && parentChecklistExists(checklistId);
+
+        allow create: if isValidId(checklistId)
+          && isValidId(chunkId)
+          && isValidChecklistChunk(incoming(), checklistId)
+          && incoming().createdAt == request.time
+          && (parentChecklistExists(checklistId) || parentChecklistExistsAfter(checklistId));
+
+        allow update: if false;
+
+        allow delete: if isValidId(checklistId)
+          && isValidId(chunkId)
+          && parentChecklistExists(checklistId);
+      }
+    }
+  }
+}
